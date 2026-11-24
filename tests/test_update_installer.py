@@ -138,6 +138,7 @@ class UpdateInstallerTests(unittest.TestCase):
     def test_build_number_from_version_uses_semver_digits(self):
         self.assertEqual(build_number_from_version("v3.7.0"), 30700)
         self.assertEqual(build_number_from_version("3.7.12"), 30712)
+        self.assertEqual(build_number_from_version("v3.7.3-fixup-1"), 30703)
         with self.assertRaises(UpdateInstallError):
             build_number_from_version("3.7")
 
