@@ -1593,26 +1593,61 @@ class DivertHealthCheckTests(unittest.TestCase):
 
     def test_wireless_relink_broadcast_schedules_divert_check(self):
         listener = hid_gesture.HidGestureListener()
+        listener._dev_idx = 0x02
         listener._feat_idx = 0x0D
         listener._wireless_status_idx = 0x04
         # Captured from an MX Master 4 on Bolt after a power-switch cycle.
         listener._on_report([0x11, 0x02, 0x04, 0x00, 0x01, 0x01, 0x01]
                             + [0x00] * 13)
         self.assertTrue(listener._divert_check_due)
+        self.assertTrue(listener._wake_reconfigure_pending)
+
+    def test_wireless_relink_from_foreign_slot_is_ignored(self):
+        listener = hid_gesture.HidGestureListener()
+        listener._dev_idx = 0x02
+        listener._wireless_status_idx = 0x04
+        listener._on_report([0x11, 0x03, 0x04, 0x00, 0x01, 0x01, 0x01]
+                            + [0x00] * 13)
+        self.assertFalse(listener._divert_check_due)
+        self.assertFalse(listener._wake_reconfigure_pending)
+
+    def test_merged_relink_reconfigures_diverts_and_notifies_wake(self):
+        woke = []
+        listener = hid_gesture.HidGestureListener(on_wake=lambda: woke.append(True))
+        listener._dev_idx = 0x02
+        listener._feat_idx = 0x0D
+        listener._dev = object()
+        listener._gesture_cid = 0x01A0
+        listener._rawxy_enabled = True
+        listener._wireless_status_idx = 0x04
+        listener._set_cid_reporting = Mock(return_value=object())
+        listener._on_report([0x11, 0x02, 0x04, 0x00, 0x01, 0x01, 0x01]
+                            + [0x00] * 13)
+        listener._set_cid_reporting.assert_not_called()
+        self.assertTrue(listener._consume_wake_reconfiguration())
+        listener._set_cid_reporting.assert_called_once_with(
+            0x01A0, hid_gesture._DIVERT_RAW_XY
+        )
+        self.assertEqual(woke, [True])
+        self.assertTrue(listener._divert_check_due)
 
     def test_wireless_status_without_relink_is_ignored(self):
         listener = hid_gesture.HidGestureListener()
+        listener._dev_idx = 0x02
         listener._wireless_status_idx = 0x04
         listener._on_report([0x11, 0x02, 0x04, 0x00, 0x00, 0x00, 0x00]
                             + [0x00] * 13)
         self.assertFalse(listener._divert_check_due)
+        self.assertFalse(listener._wake_reconfigure_pending)
 
     def test_own_wireless_status_response_is_ignored(self):
         listener = hid_gesture.HidGestureListener()
+        listener._dev_idx = 0x02
         listener._wireless_status_idx = 0x04
         listener._on_report([0x11, 0x02, 0x04, hid_gesture.MY_SW,
                              0x01, 0x01, 0x01] + [0x00] * 13)
         self.assertFalse(listener._divert_check_due)
+        self.assertFalse(listener._wake_reconfigure_pending)
 
 
 class HidapiAutoreleasePoolTests(unittest.TestCase):
